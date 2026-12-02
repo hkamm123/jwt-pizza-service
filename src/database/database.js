@@ -333,6 +333,18 @@ class DB {
       const orderId = orderResult.insertId;
       for (const item of order.items) {
         const menuId = await this.getID(connection, 'id', item.menuId, 'menu');
+        const itemResult = await this.query(
+          connection,
+          `SELECT title, price FROM menu WHERE id=?`,
+          [menuId],
+        );
+        if (
+          itemResult.length !== 1 ||
+          item.description !== itemResult[0].title ||
+          item.price !== itemResult[0].price)
+        {
+          throw new StatusCodeError('menu item has changed', 400);
+        }
         await this.query(
           connection,
           `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`,

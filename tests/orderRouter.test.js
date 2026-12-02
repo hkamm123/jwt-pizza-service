@@ -138,6 +138,29 @@ test('create order responds 404 and saves nothing when menu item does not exist'
   expect(ordersRes.body.orders).toEqual([]);
 });
 
+// Pentest fix: the client used to be able to set its own price (e.g. -5 BTC).
+// The server must check each item against the menu table and reject a mismatch.
+test.each([
+  ['a negative price', { price: -5 }],
+  ['a lower price', { price: 0.0001 }],
+  ['a description that is not the menu title', { description: 'Free pizza' }],
+])('create order responds 400 and saves nothing when an item has %s', async (_, tamperedField) => {
+  const { token } = await registerDiner();
+  const factoryFetch = mockFactory(true, { reportUrl: 'https://factory.test/report', jwt: 'factory.issued.jwt' });
+  const orderReq = {
+    franchiseId: franchise.id,
+    storeId: store.id,
+    items: [{ menuId: menuItem.id, description: menuItem.title, price: menuItem.price, ...tamperedField }],
+  };
+
+  const orderRes = await createOrder(token, orderReq);
+  expect(orderRes.status).toBe(400);
+  expect(factoryFetch).not.toHaveBeenCalled();
+
+  const ordersRes = await getOrders(token);
+  expect(ordersRes.body.orders).toEqual([]);
+});
+
 test('unexpected errors are logged as exceptions', async () => {
   jest.spyOn(DB, 'getMenu').mockRejectedValue(new Error('connection lost'));
 
