@@ -52,11 +52,13 @@ app.use('*', (req, res) => {
 });
 
 // Default error handler for all exceptions and errors.
+// Express only treats a middleware as an error handler if it takes 4 arguments, so next must stay.
+// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   const statusCode = err.statusCode ?? 500;
   logger.logException(err, statusCode);
-  res.status(statusCode).json({ message: err.message });
-  next();
+  const message = err.statusCode ? err.message : 'internal server error';
+  res.status(statusCode).json({ message });
 });
 
 module.exports = app;
