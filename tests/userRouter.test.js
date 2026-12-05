@@ -227,6 +227,22 @@ test('update user password only', async () => {
   expect(loginRes.status).toBe(200);
 });
 
+test('changing the password revokes existing sessions', async () => {
+  const { user, token } = await registerDiner();
+
+  // The session issued at registration works before the change.
+  expect((await getMe(token)).status).toBe(200);
+
+  const updateRes = await updateUser(token, user.id, { password: 'newPassword' });
+  expect(updateRes.status).toBe(200);
+
+  // The pre-change token must now be rejected (this is the fix for the
+  // "password reset doesn't lock out a stolen token" finding)...
+  expectResponse(await getMe(token), 401, { message: 'unauthorized' });
+  // ...while the token freshly issued by the update still works.
+  expect((await getMe(updateRes.body.token)).status).toBe(200);
+});
+
 test('update user saves names containing an apostrophe', async () => {
   const { user, token } = await registerDiner();
 

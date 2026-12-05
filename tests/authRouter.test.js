@@ -1,4 +1,5 @@
 const request = require('supertest');
+const jwt = require('jsonwebtoken');
 const app = require('../src/service');
 const { randomEmail, login, expectResponse, expectValidJwt } = require('../src/testUtils.js');
 
@@ -46,6 +47,16 @@ test('login', async () => {
   const expectedUser = { ...testUser, roles: [{ role: 'diner' }] };
   delete expectedUser.password;
   expect(loginRes.body.user).toMatchObject(expectedUser);
+});
+
+test('issued tokens carry a one-hour expiration', async () => {
+  const loginRes = await login(testUser);
+  expect(loginRes.status).toBe(200);
+
+  // Tokens used to be signed with no exp, so a leaked one was valid forever.
+  const claims = jwt.decode(loginRes.body.token);
+  expect(claims.exp).toBeDefined();
+  expect(claims.exp - claims.iat).toBe(60 * 60);
 });
 
 test('login responds 401 when bad password', async () => {

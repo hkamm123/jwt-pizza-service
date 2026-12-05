@@ -189,6 +189,9 @@ class DB {
         const hashedPassword = await bcrypt.hash(password, 10);
         const query = 'UPDATE user SET password = ? WHERE id = ?';
         await this.query(connection, query, [hashedPassword, userId]);
+        // Changing the password must end every existing session for this user,
+        // so a token captured before the change can't be replayed afterward.
+        await this.query(connection, 'DELETE FROM auth WHERE userId = ?', [userId]);
       }
       if (email) {
         const query = 'UPDATE user SET email = ? WHERE id = ?';

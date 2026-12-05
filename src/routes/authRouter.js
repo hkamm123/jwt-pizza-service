@@ -8,6 +8,8 @@ const loginLimiter = require('../loginLimiter.js');
 
 const authRouter = express.Router();
 
+const TOKEN_TTL = '1h';
+
 authRouter.docs = [
   {
     method: 'POST',
@@ -39,7 +41,8 @@ async function setAuthUser(req, res, next) {
     try {
       if (await DB.isLoggedIn(token)) {
         // Check the database to make sure the token is valid.
-        req.user = jwt.verify(token, config.jwtSecret);
+        // Pin the algorithm so a token can't be presented with a different one.
+        req.user = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
         req.user.isRole = (role) => !!req.user.roles.find((r) => r.role === role);
       }
     } catch {
@@ -121,7 +124,7 @@ authRouter.delete(
 );
 
 async function setAuth(user) {
-  const token = jwt.sign(user, config.jwtSecret);
+  const token = jwt.sign(user, config.jwtSecret, { expiresIn: TOKEN_TTL });
   await DB.loginUser(user.id, token);
   return token;
 }
