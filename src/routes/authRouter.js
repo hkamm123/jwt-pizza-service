@@ -4,6 +4,7 @@ const config = require('../config.js');
 const { asyncHandler, StatusCodeError } = require('../endpointHelper.js');
 const { DB, Role } = require('../database/database.js');
 const metrics = require('../metrics.js');
+const loginLimiter = require('../loginLimiter.js');
 
 const authRouter = express.Router();
 
@@ -75,6 +76,14 @@ authRouter.post(
 authRouter.put(
   '/',
   asyncHandler(async (req, res) => {
+    const limiterKey = loginLimiter.keyFor(req);
+    const waitMs = loginLimiter.retryAfterMs(limiterKey);
+    if (waitMs > 0) {
+      res.set('Retry-After', String(Math.ceil(waitMs / 1000)));
+      metrics.authAttempt('failure');
+      throw new StatusCodeError('too many failed login attempts, try again later', 429);
+    }
+
     let user;
     try {
       const { email, password } = req.body;
@@ -86,8 +95,13 @@ authRouter.put(
       if (err.statusCode === 400 || err.statusCode === 401) {
         metrics.authAttempt('failure');
       }
+      // Only count genuine credential failures toward backoff, not malformed requests.
+      if (err.statusCode === 401) {
+        loginLimiter.recordFailure(limiterKey);
+      }
       throw err;
     }
+    loginLimiter.recordSuccess(limiterKey);
     const auth = await setAuth(user);
     metrics.authAttempt('success');
     metrics.userActive(user.id);

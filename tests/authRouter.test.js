@@ -68,6 +68,23 @@ test('login responds 400 when email missing', async () => {
   expectResponse(loginRes, 400, { message: 'bad request' });
 });
 
+test('login backs off with 429 after repeated failures', async () => {
+  const victimEmail = randomEmail();
+  const bad = { email: victimEmail, password: 'wrongPassword' };
+
+  // The first several wrong-password attempts are the "free" ones: all 401.
+  for (let i = 0; i < 6; i++) {
+    const res = await login(bad);
+    expect(res.status).toBe(401);
+  }
+
+  // The next attempt is now locked out.
+  const blocked = await login(bad);
+  expect(blocked.status).toBe(429);
+  expect(blocked.body).toMatchObject({ message: 'too many failed login attempts, try again later' });
+  expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+});
+
 test('logout successful', async () => {
   const token = await loginTestUser();
 
